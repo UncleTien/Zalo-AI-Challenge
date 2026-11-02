@@ -42,6 +42,9 @@ submission.jsonl
 .vscode/
 .idea/
 
+# Kiro IDE — spec files và config local
+.kiro/
+
 # Logs / runtime
 *.log
 run_logs/
