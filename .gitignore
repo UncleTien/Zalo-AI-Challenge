@@ -1,0 +1,47 @@
+# Dataset — không push lên repo (quá lớn, chỉ dùng local)
+train+public_test/
+train+public_test.zip
+public_test/
+public_test.zip
+
+# Model weights — download riêng, không commit
+models/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+env/
+.env
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Output / submission
+result/
+submission.jsonl
+*.jsonl.out
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# IDE
+.vscode/
+.idea/
+
+# Logs / runtime
+*.log
+run_logs/
