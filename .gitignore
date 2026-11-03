@@ -54,3 +54,8 @@ logs/
 
 # ToolEnv runtime state — never inspect, copy, or commit
 *_environment/
+
+# Internal project docs — keep local only
+Agent.md
+handoff.md
+worked.md
