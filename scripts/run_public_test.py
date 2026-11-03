@@ -14,6 +14,7 @@ from typing import Any
 from scripts.benchmark import percentile
 from src.agent.qwen_planner import QwenPlanner
 from src.asr.gipformer_onnx import GipformerASR
+from src.asr.whisper_local import WhisperLocalASR, HybridASR
 from src.common.config import load_config
 from src.inference.dataset import DatasetLoader
 from src.inference.result_builder import ResultBuilder
@@ -83,7 +84,7 @@ def run_public_inference(
 
 
 def _load_existing_submission(path: Path) -> dict[str, dict[str, Any]]:
-    """Load valid-looking prior lines for resumable Kaggle execution."""
+    """Load valid-looking prior lines for resumable execution."""
     if not path.is_file():
         return {}
     existing: dict[str, dict[str, Any]] = {}
@@ -193,12 +194,18 @@ def main() -> None:
     parser.add_argument("--start-index", type=int, default=0,
                         help="Zero-based index of the first public sample to process")
     parser.add_argument("--stride", type=int, default=1,
-                        help="Process every Nth sample after start-index (for Kaggle sharding)")
+                        help="Process every Nth sample after start-index (for sharding)")
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--dtype", default="float32")
     parser.add_argument("--model-root", type=Path, default=None)
     parser.add_argument("--qwen-model-dir", type=Path, default=None)
     parser.add_argument("--gipformer-model-dir", type=Path, default=None)
+    parser.add_argument(
+        "--whisper-model-dir",
+        type=Path,
+        default=None,
+        help="Optional local Whisper checkpoint for offline ASR second-pass",
+    )
     parser.add_argument("--log-dir", type=Path, default=None)
     parser.add_argument("--no-resume", action="store_true")
     args = parser.parse_args()
@@ -207,7 +214,7 @@ def main() -> None:
     root = Path(args.root).resolve()
     dataset_root = _dataset_root(root, args.dataset_root)
     # The competition package is bundled inside public_test/ and is not
-    # installed as a site package on Kaggle. Make it importable for every
+    # installed as a site package in the runtime. Make it importable for every
     # worker regardless of the caller's PYTHONPATH.
     toolenv_root = dataset_root / "public_test"
     if toolenv_root.is_dir() and str(toolenv_root) not in sys.path:
@@ -238,7 +245,11 @@ def main() -> None:
         items = items[: args.limit]
     items = items[args.start_index :: args.stride]
 
-    asr = GipformerASR(cfg.model_gipformer_dir, device=args.device)
+    gipformer_asr = GipformerASR(cfg.model_gipformer_dir, device=args.device)
+    whisper_asr = None
+    if args.whisper_model_dir is not None:
+        whisper_asr = WhisperLocalASR(args.whisper_model_dir, device=args.device, dtype=args.dtype)
+    asr = HybridASR(gipformer_asr, whisper_asr)
     planner = QwenPlanner(cfg.model_qwen_dir, cfg.QWEN_REVISION, device=args.device, dtype=args.dtype, seed=cfg.seed)
     report = run_public_inference_resumable(
         items, cfg, asr, planner, args.output, args.report, args.errors, resume=not args.no_resume

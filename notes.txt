@@ -1,3 +1,0 @@
-model asr: https://huggingface.co/CohereLabs/cohere-transcribe-03-2026
-Whisper AI: 
-model LLM AI Agent: 

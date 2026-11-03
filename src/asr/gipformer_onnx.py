@@ -44,6 +44,8 @@ class GipformerASR:
         device: str = "cpu",
         quantize: str = "int8",
         num_threads: int = 4,
+        decoding_method: str = "greedy_search",
+        max_active_paths: int = 4,
         preprocessor: AudioPreprocessor | None = None,
         logger: logging.Logger | None = None,
     ) -> None:
@@ -53,6 +55,12 @@ class GipformerASR:
         self.device = device
         self.quantize = quantize
         self.num_threads = num_threads
+        if decoding_method not in {"greedy_search", "modified_beam_search"}:
+            raise ValueError("decoding_method must be greedy_search or modified_beam_search")
+        if max_active_paths <= 0:
+            raise ValueError("max_active_paths must be positive")
+        self.decoding_method = decoding_method
+        self.max_active_paths = max_active_paths
         self.logger = logger or LOGGER
         self.preprocessor = preprocessor or AudioPreprocessor(logger=self.logger)
         self.recognizer = self._load_recognizer()
@@ -107,7 +115,8 @@ class GipformerASR:
             num_threads=self.num_threads,
             sample_rate=self.preprocessor.sample_rate,
             feature_dim=80,
-            decoding_method="greedy_search",
+            decoding_method=self.decoding_method,
+            max_active_paths=self.max_active_paths,
         )
 
     def _warm_up(self) -> None:

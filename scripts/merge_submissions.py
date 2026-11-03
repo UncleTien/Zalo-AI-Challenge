@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge disjoint Kaggle shard JSONL files in public-test order.
+"""Merge disjoint JSONL shards in public-test order.
 
 This utility never invents rows: it fails if a shard is malformed, IDs overlap,
 or any public-test ID is missing.

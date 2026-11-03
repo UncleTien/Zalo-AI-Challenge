@@ -16,7 +16,10 @@ from src.common.time_utils import parse_relative_time
 LOGGER = logging.getLogger(__name__)
 _RELATIVE_RE = re.compile(
     r"(?<!\w)(?:ngày kia|ngay kia|tối nay|toi nay|tuần tới|tuan toi|tuần sau|tuan sau|"
-    r"sau\s+\d+\s*(?:tiếng|giờ)|hôm nay|hom nay|mai)(?!\w)",
+    r"sau\s+\d+\s*(?:tiếng|giờ)|nửa\s+tiếng(?:\s+nữa)?|"
+    r"(?:\d{1,2}|[a-zà-ỹ]+(?:\s+[a-zà-ỹ]+)?)\s+rưỡi(?:\s+(?:sáng|trưa|chiều|tối))?|"
+    r"(?:\d{1,2}|[a-zà-ỹ]+(?:\s+[a-zà-ỹ]+)?)\s+giờ\s+(?:sáng|trưa|chiều|tối)|"
+    r"hôm nay|hom nay|mai)(?!\w)",
     re.IGNORECASE,
 )
 _SCHEMA_KEYS = frozenset({"description", "required", "enum", "type", "x-ref", "x-one-of", "x-match"})
@@ -148,7 +151,7 @@ class ContextBuilder:
         if context.get("location") is not None:
             user_profile["location"] = context["location"]
         tools = self.build_tool_schemas(context.get("installed_apps") or {}, self.catalog)
-        system = build_system_prompt(tools, current_time, timezone, user_profile)
+        system = build_system_prompt(tools, current_time, timezone, user_profile, react_mode=self.cfg.ENABLE_REACT)
         messages: list[dict] = [{"role": "system", "content": system}]
         for turn in transcript_history or []:
             messages.append(self._history_message(turn, current_time, timezone))

@@ -14,6 +14,7 @@ from src.agent.schema import ParseError, SchemaError, SchemaValidator
 from src.agent.qwen_planner import QwenPlanner
 from src.common.config import Config
 from src.agent.prompts import build_tool_observation
+from src.agent.thought_parser import ThoughtParser
 
 
 LOGGER = logging.getLogger(__name__)
@@ -206,6 +207,81 @@ class AgentLoop:
         return state
 
 
+class ReactAgentLoop(AgentLoop):
+    """AgentLoop variant that strips and retains ReAct thinking blocks."""
+
+    def __init__(self, planner: Any, validator: SchemaValidator, context_builder: ContextBuilder,
+                 cfg: Config, logger: logging.Logger | None = None) -> None:
+        super().__init__(planner, validator, context_builder, cfg, logger)
+        self._thought_parser = ThoughtParser(cfg.MAX_THINKING_TOKENS)
+
+    def run(self, item: dict, env: Any, transcript: str, transcript_history: list[dict]) -> AgentState:
+        state = AgentState()
+        state.messages = self.context_builder.build_messages(item, transcript, transcript_history)
+        parse_failures = 0
+        while True:
+            if state.elapsed >= self.cfg.HARD_DEADLINE_SEC:
+                state.stop_reason = "hard_deadline"; break
+            if state.agent_turns >= self.cfg.MAX_AGENT_TURNS:
+                state.stop_reason = "max_agent_turns"; break
+            if state.agent_turns >= 1 and state.elapsed >= self.cfg.SOFT_DEADLINE_SEC:
+                state.stop_reason = "soft_deadline"; break
+            state.agent_turns += 1
+            raw = self.planner.next_action(state.messages, self.cfg.MAX_NEW_TOKENS)
+            split = self._thought_parser.split(raw)
+            state.messages.append({"role": "assistant", "content": raw})
+            try:
+                intent = Intent.from_dict(self.validator.parse_intent(split.json_text))
+                parse_failures = 0
+            except (ParseError, SchemaError) as exc:
+                parse_failures += 1; state.parse_retries += 1
+                if parse_failures > self.cfg.MAX_PARSE_RETRIES:
+                    state.stop_reason = "parse_error"; break
+                state.messages.append(self._observation("parse_error: " + str(exc)))
+                continue
+            if intent.action in {"done", "waiting_for_user", "ask_missing_info"}:
+                state.stop_reason = intent.action; break
+            if intent.action != "call" or not intent.tool:
+                state.stop_reason = "invalid_action"; break
+            if state.tool_calls_count >= self.cfg.MAX_TOOL_CALLS:
+                state.stop_reason = "max_tool_calls"; break
+            if intent.tool == "sys.ask_missing_info":
+                state.stop_reason = "ask_missing_info"; break
+            intent.arguments = self.validator.normalize_arguments(
+                intent.arguments, (item.get("context") or {}).get("current_time", ""),
+                (item.get("context") or {}).get("timezone", self.cfg.timezone),
+            )
+            fingerprint = intent.fingerprint()
+            count = state.call_fingerprints.get(fingerprint, 0)
+            if count >= self.cfg.MAX_SAME_CALL_REPEAT:
+                state.duplicate_calls += 1; state.stop_reason = "duplicate_call"; break
+            try:
+                valid, error = self.validator.validate_call(env, {"tool": intent.tool, "arguments": intent.arguments})
+            except Exception as exc:
+                valid, error = False, f"validation exception: {exc}"
+            if not valid:
+                state.schema_errors += 1
+                state.messages.append(self._observation("schema_error: " + (error or "rejected")))
+                continue
+            try:
+                result = env.call(intent.tool, intent.arguments)
+            except Exception as exc:
+                result = {"ok": False, "error": f"tool exception: {exc}"}
+            state.tool_calls_count += 1; state.call_fingerprints[fingerprint] = count + 1
+            if not isinstance(result, dict):
+                result = {"ok": False, "error": "tool returned non-object"}
+            state.messages.append(self._observation(build_tool_observation(result)))
+            if result.get("waiting_for_user") is True:
+                state.stop_reason = "waiting_for_user"; break
+            state.noop_failures = state.noop_failures + 1 if result.get("ok") is True and result.get("done") is False else 0
+            if result.get("ok") is False:
+                state.stop_reason = "tool_error"; break
+            if state.noop_failures >= self.cfg.MAX_NOOP_FAILURES:
+                state.stop_reason = "max_noop_failures"; break
+        self._write_log(item, state)
+        return state
+
+
 def _resolve_dataset_root(cfg: Config) -> Any:
     """Resolve the mounted dataset root without inspecting environment state."""
 
@@ -256,7 +332,8 @@ def infer(item: dict, cfg: Config, asr: Any, planner: QwenPlanner) -> dict:
             except (OSError, json.JSONDecodeError):
                 LOGGER.warning("Unable to load tool catalog: %s", catalog_path)
         context_builder = ContextBuilder(cfg, catalog=catalog, logger=LOGGER)
-        loop = AgentLoop(planner, SchemaValidator(), context_builder, cfg, logger=LOGGER)
+        loop_cls = ReactAgentLoop if cfg.ENABLE_REACT else AgentLoop
+        loop = loop_cls(planner, SchemaValidator(), context_builder, cfg, logger=LOGGER)
         loop.run(item, adapter, transcript, transcript_history)
         return builder.build_line(sample_id, adapter)
     except Exception:

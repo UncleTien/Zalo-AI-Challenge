@@ -178,7 +178,31 @@ class QwenPlanner:
         self._set_seed()
         inputs = self._move_inputs(self._apply_chat_template(messages))
         input_ids = inputs["input_ids"] if isinstance(inputs, Mapping) else inputs
+        # A 4.66B-parameter model on a 16-GB T4 can run out of memory on
+        # unusually long conversation/tool histories because the KV cache
+        # grows with prompt length. Keep the most recent tokens while
+        # preserving the configured competition upper bound.
+        max_prompt_tokens = 8192
+        if input_ids.shape[-1] > max_prompt_tokens:
+            start = input_ids.shape[-1] - max_prompt_tokens
+            if isinstance(inputs, Mapping):
+                inputs = {
+                    key: value[..., start:] if hasattr(value, "shape") and value.shape[-1] >= start else value
+                    for key, value in inputs.items()
+                }
+                input_ids = inputs["input_ids"]
+            else:
+                inputs = input_ids[..., start:]
+                input_ids = inputs
+            self.logger.warning(
+                "Truncated planner prompt from %d to %d tokens to fit GPU memory",
+                start + max_prompt_tokens,
+                max_prompt_tokens,
+            )
         prompt_length = input_ids.shape[-1]
+        # Planner JSON actions are short; bounding generation also bounds KV
+        # cache growth for long samples without changing the output schema.
+        max_new_tokens = min(max_new_tokens, 256)
         with self._torch.inference_mode():
             output = self.model.generate(
                 **inputs if isinstance(inputs, Mapping) else {"input_ids": inputs},

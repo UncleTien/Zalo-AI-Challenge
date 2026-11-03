@@ -12,7 +12,12 @@ from typing import Any
 HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
-def validate_submission(dataset_root: Path, submission: Path) -> dict[str, Any]:
+def validate_submission(
+    dataset_root: Path,
+    submission: Path,
+    *,
+    allow_subset: bool = False,
+) -> dict[str, Any]:
     input_path = dataset_root / "public_test" / "public_test.jsonl"
     expected_ids = []
     with input_path.open("r", encoding="utf-8") as handle:
@@ -55,7 +60,12 @@ def validate_submission(dataset_root: Path, submission: Path) -> dict[str, Any]:
         if not isinstance(state_hash, str) or not HASH_RE.fullmatch(state_hash):
             schema_errors.append(f"row {index}: state_hash must be 64 lowercase hex characters")
 
-    valid = not (parse_errors or schema_errors or duplicate_ids or missing_ids or unexpected_ids) and len(rows) == len(expected_ids)
+    # Full challenge validation remains strict by default. During smoke
+    # or chunk runs we may intentionally validate only a prefix/subset; in that
+    # mode missing IDs are reported but do not make the partial artifact invalid.
+    valid = not (parse_errors or schema_errors or duplicate_ids or unexpected_ids)
+    if not allow_subset:
+        valid = valid and not missing_ids and len(rows) == len(expected_ids)
     return {
         "submission_valid": valid,
         "expected_samples": len(expected_ids),
@@ -65,6 +75,7 @@ def validate_submission(dataset_root: Path, submission: Path) -> dict[str, Any]:
         "unexpected_ids": unexpected_ids,
         "parse_errors": parse_errors,
         "schema_errors": schema_errors,
+        "allow_subset": allow_subset,
     }
 
 
@@ -73,8 +84,17 @@ def main() -> None:
     parser.add_argument("--dataset-root", type=Path, required=True)
     parser.add_argument("--submission", type=Path, required=True)
     parser.add_argument("--report", type=Path, default=None)
+    parser.add_argument(
+        "--allow-subset",
+        action="store_true",
+        help="Validate a partial/chunk submission without requiring every public-test ID",
+    )
     args = parser.parse_args()
-    report = validate_submission(args.dataset_root, args.submission)
+    report = validate_submission(
+        args.dataset_root,
+        args.submission,
+        allow_subset=args.allow_subset,
+    )
     text = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
