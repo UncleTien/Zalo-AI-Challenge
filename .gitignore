@@ -9,6 +9,8 @@ models/
 
 # Python
 __pycache__/
+.pytest_cache/
+.hypothesis/
 *.py[cod]
 *.pyo
 *.pyd
@@ -48,3 +50,7 @@ submission.jsonl
 # Logs / runtime
 *.log
 run_logs/
+logs/
+
+# ToolEnv runtime state — never inspect, copy, or commit
+*_environment/
