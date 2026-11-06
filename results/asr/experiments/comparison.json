@@ -1,0 +1,51 @@
+{
+  "dataset_split": "train-derived-validation",
+  "public_test_used": false,
+  "experiments": [
+    {
+      "experiment": "gipformer_int8_greedy_p4",
+      "model": "models/gipformer1.5-68M-rnnt",
+      "decoding": {
+        "method": "greedy_search",
+        "max_active_paths": 4,
+        "num_threads": 4
+      },
+      "mean_cer": 0.15304014108833416,
+      "mean_wer": 0.2813534655595289,
+      "mean_inference_ms": 84.65456849315068,
+      "p50_inference_ms": 82.057,
+      "max_inference_ms": 161.504,
+      "samples": 146
+    },
+    {
+      "experiment": "gipformer_int8_beam_p4",
+      "model": "models/gipformer1.5-68M-rnnt",
+      "decoding": {
+        "method": "modified_beam_search",
+        "max_active_paths": 4,
+        "num_threads": 4
+      },
+      "mean_cer": 0.1551817608827047,
+      "mean_wer": 0.2830237314224072,
+      "mean_inference_ms": 127.93026027397259,
+      "p50_inference_ms": 120.258,
+      "max_inference_ms": 302.648,
+      "samples": 146
+    },
+    {
+      "experiment": "gipformer_int8_beam_p8",
+      "model": "models/gipformer1.5-68M-rnnt",
+      "decoding": {
+        "method": "modified_beam_search",
+        "max_active_paths": 8,
+        "num_threads": 4
+      },
+      "mean_cer": 0.15489032160330066,
+      "mean_wer": 0.282968324218451,
+      "mean_inference_ms": 142.02864383561644,
+      "p50_inference_ms": 131.838,
+      "max_inference_ms": 283.318,
+      "samples": 146
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "experiment_name": "gipformer_int8_beam_p4",
+  "model": "models/gipformer1.5-68M-rnnt",
+  "artifact": "ONNX INT8",
+  "dataset_split": "train-derived-validation",
+  "manifest": "result/gipformer_finetune_manifests/valid.jsonl",
+  "samples": 146,
+  "public_test_used": false,
+  "preprocessing": "same as baseline",
+  "decoding": {
+    "method": "modified_beam_search",
+    "max_active_paths": 4,
+    "num_threads": 4
+  },
+  "metrics": {
+    "mean_cer": 0.1551817608827047,
+    "mean_wer": 0.2830237314224072,
+    "max_cer": 0.5,
+    "max_wer": 0.7777777777777778,
+    "empty_predictions": 0
+  },
+  "latency_ms": {
+    "mean": 127.93026027397259,
+    "p50": 120.258,
+    "max": 302.648
+  },
+  "wall_time_sec": 19.822594624987687
+}

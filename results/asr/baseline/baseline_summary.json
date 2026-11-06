@@ -1,0 +1,47 @@
+{
+  "experiment_name": "gipformer_int8_greedy_baseline",
+  "model": "models/gipformer1.5-68M-rnnt",
+  "artifact": "ONNX INT8 encoder/decoder/joiner",
+  "dataset_split": "train-derived-validation",
+  "manifest": "result/gipformer_finetune_manifests/valid.jsonl",
+  "samples": 146,
+  "public_test_used": false,
+  "private_test_used": false,
+  "preprocessing": {
+    "input_sample_rate_hz": 16000,
+    "mono": true,
+    "resample": "librosa kaiser_best",
+    "max_duration_sec": 60.0,
+    "amplitude_normalization": false
+  },
+  "decoding": {
+    "method": "greedy_search",
+    "max_active_paths": 4,
+    "num_threads": 4
+  },
+  "metrics": {
+    "mean_cer": 0.15304014108833416,
+    "mean_wer": 0.2813534655595289,
+    "max_cer": 0.46153846153846156,
+    "max_wer": 0.6666666666666666,
+    "empty_predictions": 0
+  },
+  "latency_ms": {
+    "mean": 86.75290410958905,
+    "p50": 82.225,
+    "max": 269.718
+  },
+  "wall_time_sec": 14.025900167005602,
+  "error_type_counts": {
+    "wrong_vietnamese_word": 146,
+    "number_date_time_error": 44,
+    "insertion": 10,
+    "omission": 17,
+    "proper_name_error": 57,
+    "location_error": 6
+  },
+  "error_type_definition": "Conservative audit labels derived from gold/predicted transcript alignment and existing domain flags; not model labels.",
+  "error_type_notes": {
+    "english_word_error": "Not auto-labeled in baseline because ASCII-only detection confuses Vietnamese unaccented words; requires curated lexicon/manual audit."
+  }
+}
