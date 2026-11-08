@@ -3,6 +3,8 @@ train+public_test/
 train+public_test.zip
 public_test/
 public_test.zip
+astra_labels_v41_certified.json
+astra_labels_v41_certified.jsonl
 
 # Model weights — download riêng, không commit
 models/

@@ -15,8 +15,9 @@ def main() -> None:
     p.add_argument("--model-dir", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--quantize", choices=("int8", "fp32"), default="int8")
+    p.add_argument("--decoding", choices=("greedy_search", "modified_beam_search"), default="greedy_search")
     args = p.parse_args()
-    asr = GipformerASR(args.model_dir, quantize=args.quantize)
+    asr = GipformerASR(args.model_dir, quantize=args.quantize, decoding_method=args.decoding)
     rows = []
     reports = []
     for line in args.manifest.read_text(encoding="utf-8").splitlines():
@@ -42,6 +43,7 @@ def main() -> None:
         "wer": sum(r.wer for r in reports) / len(reports) if reports else 0.0,
         "model_dir": str(args.model_dir),
         "quantize": args.quantize,
+        "decoding": args.decoding,
         "manifest": str(args.manifest),
     }
     report_path = args.output.with_name(args.output.stem + "_report.json")

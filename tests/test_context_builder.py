@@ -1,4 +1,19 @@
 from src.agent.context_builder import ContextBuilder
+from src.agent.context_builder import _compact_tool
+
+
+def test_compact_tool_preserves_argument_constraints():
+    compact = _compact_tool({
+        "name": "example.write", "kind": "write", "description": "Write an example.",
+        "returns": {"description": "Verbose result"},
+        "parameters": {"required": ["mode"], "properties": {
+            "mode": {"type": "string", "enum": ["fast"], "description": "Verbose field"},
+        }},
+    })
+    assert "returns" not in compact
+    assert compact["parameters"] == {
+        "required": ["mode"], "properties": {"mode": {"type": "string", "enum": ["fast"]}},
+    }
 from src.common.config import load_config
 
 
@@ -69,5 +84,36 @@ def test_context_budget_drops_oldest_history(tmp_path) -> None:
     history = [{"role": "user", "content": "old " * 100}, {"role": "assistant", "content": "new " * 100}]
     messages = builder.build_messages(item, "current request", history)
     assert messages[0]["role"] == "system"
-    assert messages[-1]["content"] == "current request"
+    assert messages[-1]["content"] == "[YÊU CẦU HIỆN TẠI]\ncurrent request"
     assert len(messages) == 2
+
+
+def test_context_includes_bounded_train_reference_examples(tmp_path) -> None:
+    class Retriever:
+        def retrieve(self, text):
+            return [{
+                "id": "train_1",
+                "text": "đặt báo thức lúc bảy giờ",
+                "tool_calls": [{"name": "alarm.create", "arguments": {"time": "07:00"}}],
+                "score": 0.91,
+            }]
+
+    builder = ContextBuilder(load_config(tmp_path, "train"), catalog=_catalog(), retriever=Retriever())
+    item = {"context": {"installed_apps": {"alarm": {"tools": ["alarm.create"]}}}}
+    messages = builder.build_messages(item, "đặt báo thức lúc bảy giờ", [])
+
+    assert "REFERENCE EXAMPLES" in messages[0]["content"]
+    assert "train_1" in messages[0]["content"]
+    assert "public_" not in messages[0]["content"]
+    assert '"tool_calls"' not in messages[0]["content"]
+    assert '"tool_sequence"' not in messages[0]["content"]
+
+
+def test_prompt_requires_continuing_after_successful_observation(tmp_path) -> None:
+    builder = ContextBuilder(load_config(tmp_path, "train"), catalog=_catalog())
+    item = {"context": {"installed_apps": {"calendar": {"tools": ["calendar.create_event"]}}}}
+    prompt = builder.build_messages(item, "tạo lịch", [])[0]["content"]
+
+    assert "tiếp tục" in prompt.casefold()
+    assert "ask_missing_info" in prompt
+    assert "không phải schema" in prompt.casefold()

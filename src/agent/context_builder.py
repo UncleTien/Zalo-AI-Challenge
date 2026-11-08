@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from src.agent.prompts import build_system_prompt, count_tokens_approx
+from src.agent.retrieval import _tokens
 from src.common.config import Config
 from src.common.time_utils import parse_relative_time
 
@@ -23,6 +24,23 @@ _RELATIVE_RE = re.compile(
     re.IGNORECASE,
 )
 _SCHEMA_KEYS = frozenset({"description", "required", "enum", "type", "x-ref", "x-one-of", "x-match"})
+_ROUTING_STOP_WORDS = {"minh", "toi", "ban", "giup", "cho", "cai", "mot", "nhe", "nay", "do"}
+
+
+def rank_tools(transcript: str, tools: list[dict], examples: list[dict]) -> list[str]:
+    query = _tokens(transcript) - _ROUTING_STOP_WORDS
+    hints = {
+        call["name"] for example in examples for call in example.get("tool_calls", [])
+        if isinstance(call, dict) and isinstance(call.get("name"), str)
+    }
+    ranked = []
+    for tool in tools:
+        name = tool["name"]
+        description = _tokens(name + " " + tool.get("description", ""))
+        score = len(query & description) + (2 if name in hints else 0)
+        if score >= 2:
+            ranked.append((-score, name))
+    return [name for _, name in sorted(ranked)[:8]]
 
 
 def _reduced_schema(value: Any) -> Any:
@@ -39,13 +57,31 @@ def _reduced_schema(value: Any) -> Any:
     return reduced
 
 
+def _compact_tool(tool: dict) -> dict:
+    """Keep names and validation constraints; omit verbose prose from the hot path."""
+    def compact(value: Any) -> Any:
+        if isinstance(value, list):
+            return [compact(item) for item in value]
+        if isinstance(value, dict):
+            return {key: compact(item) for key, item in value.items() if key != "description"}
+        return value
+
+    return {
+        "name": tool["name"],
+        "kind": tool.get("kind"),
+        "description": tool.get("description", "").split(";", 1)[0][:96],
+        "parameters": compact(tool["parameters"]),
+    }
+
+
 class ContextBuilder:
     """Construct planner messages while enforcing the 16K token budget."""
 
-    def __init__(self, cfg: Config, catalog: dict | None = None, logger: logging.Logger | None = None) -> None:
+    def __init__(self, cfg: Config, catalog: dict | None = None, logger: logging.Logger | None = None, retriever: Any | None = None) -> None:
         self.cfg = cfg
         self.logger = logger or LOGGER
         self.catalog = catalog if catalog is not None else self._load_catalog()
+        self.retriever = retriever
 
     def _load_catalog(self) -> dict:
         path = self.cfg.root / self.cfg.split / f"{self.cfg.split}_tools_catalog.json"
@@ -151,10 +187,23 @@ class ContextBuilder:
         if context.get("location") is not None:
             user_profile["location"] = context["location"]
         tools = self.build_tool_schemas(context.get("installed_apps") or {}, self.catalog)
-        system = build_system_prompt(tools, current_time, timezone, user_profile, react_mode=self.cfg.ENABLE_REACT)
+        reference_examples = self.retriever.retrieve(transcript) if self.retriever is not None else []
+        system = build_system_prompt(
+            [_compact_tool(tool) for tool in tools] if self.cfg.COMPACT_TOOL_PROMPT else tools,
+            current_time, timezone, user_profile,
+            react_mode=self.cfg.ENABLE_REACT,
+            reference_examples=reference_examples,
+        )
+        shortlist = rank_tools(transcript, tools, reference_examples) if self.cfg.ENABLE_TOOL_ROUTER else []
+        if shortlist:
+            system += (
+                "\nGợi ý tool cho bước đầu (kiểm tra lại với yêu cầu mới nhất): "
+                + ", ".join(shortlist)
+                + ". Nếu không phù hợp, dùng danh sách tool đầy đủ ở trên."
+            )
         messages: list[dict] = [{"role": "system", "content": system}]
         for turn in transcript_history or []:
             messages.append(self._history_message(turn, current_time, timezone))
         current = self.resolve_relative_time(transcript or "", current_time, timezone)
-        messages.append({"role": "user", "content": current})
+        messages.append({"role": "user", "content": "[YÊU CẦU HIỆN TẠI]\n" + current})
         return self._fit_budget(messages)

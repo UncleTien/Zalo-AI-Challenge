@@ -1,5 +1,12 @@
 # LifeMate Worked Log
 
+## Tóm tắt bàn giao — 2026-11-08
+
+- Đọc [report.md](report.md) để xem kiến trúc, kết quả và các nhóm lỗi đã xác nhận. Phần lịch sử bên dưới được giữ để tái lập các lượt cũ.
+- Bản đầy đủ có điểm chính thức tốt nhất là **12,54/100**, tại `result/public_submission_e2e_qwen35_careful.jsonl`. Bản router đạt 12,39/100.
+- File `result/astra_error_rerun/rerun.jsonl` chỉ có **589 mẫu** và đã được nộp nhầm, đạt 6,86/100. Báo cáo ghép 11,17/100 là phép đối chiếu nội bộ, không phải file nộp.
+- Mốc 40/100 chưa đạt. Không có checkpoint fine-tune Gipformer mới.
+
 Đây là nhật ký append-only của các task đã thực hiện trong dự án. Mỗi entry phải
 ghi bằng chứng đủ để người khác tái lập kết quả. Không ghi transcript đầy đủ,
 state app hoặc dữ liệu cá nhân vào file này.
@@ -937,3 +944,40 @@ Owner: Codex
 - PASS: Gipformer real WAV smoke test and ToolEnv contract smoke test.
 - NOT RUN: Qwen GPU load/full 634-sample inference; requires Kaggle GPU plus
   complete Qwen shards. No submission is claimed until that notebook run passes.
+
+## 2026-11-08 — REPLAY-AND-ABLATIONS — Đo lỗi E2E và thử thiết kế agent
+
+Status: PARTIAL
+
+Owner: Codex
+
+Commit/Revision: working tree
+
+### Việc đã làm
+
+- `scripts/evaluate_challenge.py`: replay bằng ToolEnv, đối chiếu trạng thái và ghép tool call một-một theo catalog fuzzy.
+- `scripts/benchmark_train_e2e.py`: tách ID giữ riêng khỏi retrieval; lưu dự đoán và log theo cấu hình; đo đúng tool đầu nhưng sai trạng thái.
+- `src/agent/ollama_planner.py`: output có JSON Schema; thêm biến thể giữ mục tiêu, các thao tác ghi dự kiến và kết quả đã thực thi. Biến thể này vẫn đang được đánh giá.
+- `src/agent/context_builder.py`: thêm schema rút gọn có thể bật độc lập. `scripts/run_public_test.py` nhận cờ `--compact-tools`.
+- Đã chuẩn bị manifest Gipformer 1.399/146 mẫu. Dừng cài đặt và gỡ Ubuntu WSL theo yêu cầu trước khi huấn luyện. Checkpoint gốc vẫn được giữ.
+
+### Lệnh tái lập
+
+Chạy từ thư mục gốc dự án, bằng Python có các phụ thuộc ASR đã cài và Ollama đã tải `qwen3.5:4b`.
+
+```powershell
+$dataset = 'train+public_test/train+public_test'
+python -m scripts.benchmark_train_e2e --dataset-root $dataset --samples 24 --seed 43 --goal-ab --output result/train_goal_ab/benchmark.json
+python -m scripts.benchmark_train_e2e --dataset-root $dataset --samples 24 --seed 43 --compact-ab --output result/train_compact_ab/benchmark.json
+python -m scripts.run_public_test --dataset-root $dataset --planner ollama --ollama-model qwen3.5:4b --compact-tools --limit 100 --max-new-tokens 256 --output result/astra_pilot_100/predictions.jsonl --report result/astra_pilot_100/run_report.json --errors result/astra_pilot_100/errors.json --log-dir result/astra_pilot_100/logs
+python -m scripts.evaluate_challenge --dataset-root $dataset --submission result/astra_pilot_100/predictions.jsonl --labels astra_labels_v41_certified.jsonl
+```
+
+Dùng thư mục đầu ra mới khi đổi cấu hình; runner public hỗ trợ resume theo file output đã có. Chấm baseline và bản thử trên cùng 100 ID để so sánh.
+
+### Bằng chứng và bước tiếp theo
+
+- 34 test liên quan đến context, agent loop, planner và lịch sử đã pass sau thay đổi schema rút gọn.
+- [A/B giữ mục tiêu](result/train_goal_ab/benchmark.json) đã có nhánh transcript chuẩn baseline: **11,94/100**, 18/24 mẫu sai trạng thái.
+- [A/B schema](result/train_compact_ab/progress.log) và [pilot Astra](result/astra_pilot_100/summary.log) đang xếp hàng. Baseline của pilot là **2,00/100**; chưa có điểm bản rút gọn.
+- Sau khi có điểm, mở các dự đoán theo ID để phân biệt hết giờ, bỏ dở thao tác ghi và sai tham số. Chỉ chạy full sau khi chọn cấu hình bằng kết quả replay. Kiểm tra đủ 634 ID trước khi dùng file để nộp.

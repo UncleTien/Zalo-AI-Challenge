@@ -55,3 +55,13 @@ def test_datetime_normalization_uses_exact_field_whitelist() -> None:
     assert result["send"] == "mai"
     assert result["scheduled_at"] == "2026-11-03T10:00:00+07:00"
 
+
+def test_date_field_stays_date_only() -> None:
+    result = SchemaValidator().normalize_arguments(
+        {"date": "2026-11-09"},
+        "2026-11-02T10:00:00+07:00",
+        "Asia/Ho_Chi_Minh",
+    )
+
+    assert result["date"] == "2026-11-09"
+

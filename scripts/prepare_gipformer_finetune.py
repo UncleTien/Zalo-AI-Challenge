@@ -21,6 +21,8 @@ def _valid_id(sample_id: str, fraction: float, seed: int) -> bool:
 
 def prepare(root: Path, out_dir: Path, valid_fraction: float, seed: int) -> dict:
     train_root = root / "train+public_test" / "train"
+    if not (train_root / "train.jsonl").is_file():
+        train_root = root / "train+public_test" / "train+public_test" / "train"
     source = train_root / "train.jsonl"
     audio_root = train_root
     if not source.is_file():

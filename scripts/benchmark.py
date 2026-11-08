@@ -8,9 +8,13 @@ import importlib
 import json
 import statistics
 import time
-import resource
 from pathlib import Path
 from typing import Any, Callable, Iterable
+
+try:
+    import resource  # type: ignore[import-not-found]
+except ImportError:  # pragma: no cover - Windows has no stdlib resource module.
+    resource = None
 
 from src.inference.dataset import DatasetLoader
 
@@ -19,8 +23,11 @@ def memory_snapshot() -> dict[str, float]:
     """Return process RAM and optional CUDA allocated/reserved memory in MiB."""
 
     # macOS reports bytes, Linux reports KiB for ru_maxrss.
-    rss = float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
-    ram_mib = rss / (1024 * 1024) if rss > 10_000_000 else rss / 1024
+    if resource is None:
+        ram_mib = 0.0
+    else:
+        rss = float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+        ram_mib = rss / (1024 * 1024) if rss > 10_000_000 else rss / 1024
     result = {"ram_peak_mib": round(ram_mib, 3), "vram_peak_mib": 0.0}
     try:
         import torch

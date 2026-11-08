@@ -23,6 +23,7 @@ _DATETIME_KEYS = {
     "date", "datetime", "date_time", "time", "timestamp", "remind_at",
     "due_at", "start_at", "end_at", "scheduled_at", "starts_at", "ends_at",
 }
+_DATE_ONLY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 class SchemaValidator:
@@ -32,6 +33,8 @@ class SchemaValidator:
         if not isinstance(raw_text, str) or not raw_text.strip():
             raise ParseError("planner output is empty")
         text = raw_text.strip()
+        if text.startswith(("Goal check: ", "Invalid goal: ", "Invalid action: ")) and "\n" not in text:
+            raise ParseError(text)
         fenced = _FENCE_RE.search(text)
         candidates = [fenced.group(1).strip()] if fenced else []
         candidates.append(text)
@@ -90,6 +93,8 @@ class SchemaValidator:
                 relative = parse_relative_time(value, current_time, timezone)
                 if relative is not None:
                     return relative
+                if (key or "").casefold() == "date" and _DATE_ONLY_RE.fullmatch(value):
+                    return value
                 try:
                     return normalize_datetime(value)
                 except ValueError:

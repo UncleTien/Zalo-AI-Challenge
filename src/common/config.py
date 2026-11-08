@@ -66,6 +66,8 @@ class Config:
 
     # Optional ReAct planner mode
     ENABLE_REACT: bool = False
+    ENABLE_TOOL_ROUTER: bool = True
+    COMPACT_TOOL_PROMPT: bool = False
     MAX_THINKING_TOKENS: int = 256
 
 

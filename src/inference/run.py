@@ -12,6 +12,7 @@ from typing import Any
 from src.agent.context_builder import ContextBuilder
 from src.agent.schema import ParseError, SchemaError, SchemaValidator
 from src.agent.qwen_planner import QwenPlanner
+from src.agent.ollama_planner import OllamaPlanner
 from src.common.config import Config
 from src.agent.prompts import build_tool_observation
 from src.agent.thought_parser import ThoughtParser
@@ -87,6 +88,57 @@ class AgentLoop:
     def _observation(message: str) -> dict[str, str]:
         return {"role": "user", "content": message}
 
+    @staticmethod
+    def _tool_observation(intent: Intent, result: dict) -> dict[str, str]:
+        payload = {
+            **result,
+            "_executed": {"name": intent.tool, "arguments": intent.arguments},
+        }
+        return AgentLoop._observation(build_tool_observation(payload))
+
+    def _next_action(self, state: AgentState) -> str:
+        if isinstance(self.planner, OllamaPlanner):
+            return self.planner.next_action(
+                state.messages, self.cfg.MAX_NEW_TOKENS,
+                deadline=state.start_time + self.cfg.HARD_DEADLINE_SEC,
+            )
+        return self.planner.next_action(state.messages, self.cfg.MAX_NEW_TOKENS)
+
+    def _recover_duplicate(self, state: AgentState) -> bool:
+        state.duplicate_calls += 1
+        if state.duplicate_calls > 1 or state.agent_turns >= self.cfg.MAX_AGENT_TURNS:
+            state.stop_reason = "duplicate_call"
+            return False
+        state.messages.append(self._observation(
+            "duplicate_call: This tool and these arguments were already executed. "
+            "Use the existing result and select a different next step, or finish if complete."
+        ))
+        return True
+
+    @staticmethod
+    def _resolve_profile_aliases(arguments: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
+        aliases = {
+            "nhà": profile.get("home_address"),
+            "nha": profile.get("home_address"),
+            "nhà riêng": profile.get("home_address"),
+            "nha rieng": profile.get("home_address"),
+            "công ty": profile.get("work_address"),
+            "cong ty": profile.get("work_address"),
+            "chỗ làm": profile.get("work_address"),
+            "cho lam": profile.get("work_address"),
+        }
+
+        def visit(value: Any) -> Any:
+            if isinstance(value, dict):
+                return {key: visit(child) for key, child in value.items()}
+            if isinstance(value, list):
+                return [visit(child) for child in value]
+            if isinstance(value, str):
+                return aliases.get(value.strip().casefold(), value)
+            return value
+
+        return visit(arguments)
+
     def _write_log(self, item: dict, state: AgentState) -> None:
         try:
             from src.inference.result_builder import AgentRunLog, ResultBuilder
@@ -111,8 +163,12 @@ class AgentLoop:
         env: Any,
         transcript: str,
         transcript_history: list[dict],
+        *,
+        started_at: float | None = None,
     ) -> AgentState:
         state = AgentState()
+        if started_at is not None:
+            state.start_time = started_at
         state.messages = self.context_builder.build_messages(item, transcript, transcript_history)
         parse_failures = 0
 
@@ -128,7 +184,14 @@ class AgentLoop:
                 break
 
             state.agent_turns += 1
-            raw = self.planner.next_action(state.messages, self.cfg.MAX_NEW_TOKENS)
+            try:
+                raw = self._next_action(state)
+            except TimeoutError:
+                state.stop_reason = "hard_deadline"
+                break
+            if state.elapsed >= self.cfg.HARD_DEADLINE_SEC:
+                state.stop_reason = "hard_deadline"
+                break
             state.messages.append({"role": "assistant", "content": raw})
             try:
                 intent = Intent.from_dict(self.validator.parse_intent(raw))
@@ -142,30 +205,29 @@ class AgentLoop:
                 state.messages.append(self._observation("parse_error: " + str(exc)))
                 continue
 
-            if intent.action in {"done", "waiting_for_user", "ask_missing_info"}:
+            if intent.action in {"done", "waiting_for_user"}:
                 state.stop_reason = intent.action
                 break
+            if intent.action == "ask_missing_info":
+                intent.action, intent.tool = "call", "sys.ask_missing_info"
             if intent.action != "call" or not intent.tool:
                 state.stop_reason = "invalid_action"
                 break
             if state.tool_calls_count >= self.cfg.MAX_TOOL_CALLS:
                 state.stop_reason = "max_tool_calls"
                 break
-            if intent.tool == "sys.ask_missing_info":
-                # This is a planner-level action, not a normal tool execution.
-                state.stop_reason = "ask_missing_info"
-                break
 
+            profile = (item.get("context") or {}).get("user_profile") or {}
             intent.arguments = self.validator.normalize_arguments(
-                intent.arguments,
+                self._resolve_profile_aliases(intent.arguments, profile),
                 (item.get("context") or {}).get("current_time", ""),
                 (item.get("context") or {}).get("timezone", self.cfg.timezone),
             )
             fingerprint = intent.fingerprint()
             count = state.call_fingerprints.get(fingerprint, 0)
             if count >= self.cfg.MAX_SAME_CALL_REPEAT:
-                state.duplicate_calls += 1
-                state.stop_reason = "duplicate_call"
+                if self._recover_duplicate(state):
+                    continue
                 break
 
             try:
@@ -187,9 +249,9 @@ class AgentLoop:
             state.call_fingerprints[fingerprint] = count + 1
             if not isinstance(result, dict):
                 result = {"ok": False, "error": "tool returned non-object"}
-            state.messages.append(self._observation(build_tool_observation(result)))
+            state.messages.append(self._tool_observation(intent, result))
             if result.get("waiting_for_user") is True:
-                state.stop_reason = "waiting_for_user"
+                state.stop_reason = "ask_missing_info" if intent.tool == "sys.ask_missing_info" else "waiting_for_user"
                 break
             is_noop = result.get("ok") is True and result.get("done") is False
             if is_noop:
@@ -215,8 +277,10 @@ class ReactAgentLoop(AgentLoop):
         super().__init__(planner, validator, context_builder, cfg, logger)
         self._thought_parser = ThoughtParser(cfg.MAX_THINKING_TOKENS)
 
-    def run(self, item: dict, env: Any, transcript: str, transcript_history: list[dict]) -> AgentState:
+    def run(self, item: dict, env: Any, transcript: str, transcript_history: list[dict], *, started_at: float | None = None) -> AgentState:
         state = AgentState()
+        if started_at is not None:
+            state.start_time = started_at
         state.messages = self.context_builder.build_messages(item, transcript, transcript_history)
         parse_failures = 0
         while True:
@@ -227,7 +291,12 @@ class ReactAgentLoop(AgentLoop):
             if state.agent_turns >= 1 and state.elapsed >= self.cfg.SOFT_DEADLINE_SEC:
                 state.stop_reason = "soft_deadline"; break
             state.agent_turns += 1
-            raw = self.planner.next_action(state.messages, self.cfg.MAX_NEW_TOKENS)
+            try:
+                raw = self._next_action(state)
+            except TimeoutError:
+                state.stop_reason = "hard_deadline"; break
+            if state.elapsed >= self.cfg.HARD_DEADLINE_SEC:
+                state.stop_reason = "hard_deadline"; break
             split = self._thought_parser.split(raw)
             state.messages.append({"role": "assistant", "content": raw})
             try:
@@ -239,22 +308,25 @@ class ReactAgentLoop(AgentLoop):
                     state.stop_reason = "parse_error"; break
                 state.messages.append(self._observation("parse_error: " + str(exc)))
                 continue
-            if intent.action in {"done", "waiting_for_user", "ask_missing_info"}:
+            if intent.action in {"done", "waiting_for_user"}:
                 state.stop_reason = intent.action; break
+            if intent.action == "ask_missing_info":
+                intent.action, intent.tool = "call", "sys.ask_missing_info"
             if intent.action != "call" or not intent.tool:
                 state.stop_reason = "invalid_action"; break
             if state.tool_calls_count >= self.cfg.MAX_TOOL_CALLS:
                 state.stop_reason = "max_tool_calls"; break
-            if intent.tool == "sys.ask_missing_info":
-                state.stop_reason = "ask_missing_info"; break
             intent.arguments = self.validator.normalize_arguments(
-                intent.arguments, (item.get("context") or {}).get("current_time", ""),
+                self._resolve_profile_aliases(intent.arguments, (item.get("context") or {}).get("user_profile") or {}),
+                (item.get("context") or {}).get("current_time", ""),
                 (item.get("context") or {}).get("timezone", self.cfg.timezone),
             )
             fingerprint = intent.fingerprint()
             count = state.call_fingerprints.get(fingerprint, 0)
             if count >= self.cfg.MAX_SAME_CALL_REPEAT:
-                state.duplicate_calls += 1; state.stop_reason = "duplicate_call"; break
+                if self._recover_duplicate(state):
+                    continue
+                break
             try:
                 valid, error = self.validator.validate_call(env, {"tool": intent.tool, "arguments": intent.arguments})
             except Exception as exc:
@@ -270,9 +342,9 @@ class ReactAgentLoop(AgentLoop):
             state.tool_calls_count += 1; state.call_fingerprints[fingerprint] = count + 1
             if not isinstance(result, dict):
                 result = {"ok": False, "error": "tool returned non-object"}
-            state.messages.append(self._observation(build_tool_observation(result)))
+            state.messages.append(self._tool_observation(intent, result))
             if result.get("waiting_for_user") is True:
-                state.stop_reason = "waiting_for_user"; break
+                state.stop_reason = "ask_missing_info" if intent.tool == "sys.ask_missing_info" else "waiting_for_user"; break
             state.noop_failures = state.noop_failures + 1 if result.get("ok") is True and result.get("done") is False else 0
             if result.get("ok") is False:
                 state.stop_reason = "tool_error"; break
@@ -295,7 +367,7 @@ def _resolve_dataset_root(cfg: Config) -> Any:
     return cfg.root
 
 
-def infer(item: dict, cfg: Config, asr: Any, planner: QwenPlanner) -> dict:
+def infer(item: dict, cfg: Config, asr: Any, planner: QwenPlanner, retriever: Any | None = None, *, use_gold_transcript: bool = False) -> dict:
     """Run one sample through ASR, context, bounded AgentLoop and ToolEnv.
 
     ToolEnv is constructed exactly once. On a recoverable pipeline exception,
@@ -309,6 +381,9 @@ def infer(item: dict, cfg: Config, asr: Any, planner: QwenPlanner) -> dict:
     from src.inference.result_builder import ResultBuilder
     from src.inference.toolenv_adapter import ToolEnvAdapter
 
+    started_at = time.monotonic()
+    if use_gold_transcript and cfg.split != "train":
+        raise ValueError("Gold transcripts are only available for train evaluation")
     dataset_root = _resolve_dataset_root(cfg)
     try:
         from zaic_tools import ToolEnv
@@ -322,7 +397,9 @@ def infer(item: dict, cfg: Config, asr: Any, planner: QwenPlanner) -> dict:
     try:
         audio_root = Path(dataset_root) / cfg.split
         history_builder = HistoryBuilder(asr, audio_root=audio_root, logger=LOGGER)
-        transcript_history = history_builder.build(item, use_gold=False)
+        transcript_history = history_builder.build(
+            item, current_transcript=item["audio_text"] if use_gold_transcript else None,
+        )
         transcript = history_builder.last_transcript
         catalog_path = Path(dataset_root) / cfg.split / f"{cfg.split}_tools_catalog.json"
         catalog = None
@@ -331,10 +408,17 @@ def infer(item: dict, cfg: Config, asr: Any, planner: QwenPlanner) -> dict:
                 catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 LOGGER.warning("Unable to load tool catalog: %s", catalog_path)
-        context_builder = ContextBuilder(cfg, catalog=catalog, logger=LOGGER)
+        context_builder = ContextBuilder(cfg, catalog=catalog, logger=LOGGER, retriever=retriever)
+        if isinstance(planner, OllamaPlanner) and planner.track_goal:
+            installed = (item.get("context") or {}).get("installed_apps") or {}
+            planner.tool_kinds = {
+                tool["name"]: tool["kind"]
+                for tool in context_builder.build_tool_schemas(installed, context_builder.catalog)
+                if "kind" in tool
+            }
         loop_cls = ReactAgentLoop if cfg.ENABLE_REACT else AgentLoop
         loop = loop_cls(planner, SchemaValidator(), context_builder, cfg, logger=LOGGER)
-        loop.run(item, adapter, transcript, transcript_history)
+        loop.run(item, adapter, transcript, transcript_history, started_at=started_at)
         return builder.build_line(sample_id, adapter)
     except Exception:
         LOGGER.exception("Inference failed for sample=%s", sample_id)

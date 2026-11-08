@@ -116,12 +116,21 @@ class QwenPlanner:
         model_cls = getattr(__import__("transformers", fromlist=["AutoModelForImageTextToText"]), "AutoModelForImageTextToText", None)
         if model_cls is None:
             model_cls = AutoModelForCausalLM
-        model = model_cls.from_pretrained(
-            self.model_dir,
-            torch_dtype=self.torch_dtype,
+        load_kwargs = {
+            "torch_dtype": self.torch_dtype,
             **common_kwargs,
-        )
-        model.to(self.device)
+        }
+        if self.device.type == "cuda":
+            # Qwen3.5-4B in fp16 is larger than the available 6 GiB VRAM.
+            # Let Transformers/Accelerate keep the largest possible portion
+            # on GPU and offload the remainder to host RAM.
+            load_kwargs.update({
+                "device_map": "auto",
+                "max_memory": {0: "5GiB", "cpu": "28GiB"},
+            })
+        model = model_cls.from_pretrained(self.model_dir, **load_kwargs)
+        if self.device.type != "cuda":
+            model.to(self.device)
         return processor, tokenizer, model
 
     def _set_seed(self) -> None:

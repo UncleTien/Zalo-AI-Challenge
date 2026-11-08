@@ -13,6 +13,8 @@ from typing import Any
 
 from scripts.benchmark import percentile
 from src.agent.qwen_planner import QwenPlanner
+from src.agent.ollama_planner import OllamaPlanner
+from src.agent.retrieval import ExampleRetriever
 from src.asr.gipformer_onnx import GipformerASR
 from src.asr.whisper_local import WhisperLocalASR, HybridASR
 from src.common.config import load_config
@@ -51,6 +53,7 @@ def run_public_inference(
     planner: Any,
     output_path: str | Path,
     report_path: str | Path | None = None,
+    retriever: Any | None = None,
 ) -> dict[str, Any]:
     """Run public samples without feeding outputs/metrics back into config."""
 
@@ -59,7 +62,7 @@ def run_public_inference(
     for raw_item in items:
         item = _evaluation_item(raw_item)
         started = time.monotonic()
-        result = infer(item, cfg, asr, planner)
+        result = infer(item, cfg, asr, planner, retriever=retriever)
         elapsed_ms = (time.monotonic() - started) * 1000.0
         latencies.append(elapsed_ms)
         results.append(result)
@@ -116,6 +119,7 @@ def run_public_inference_resumable(
     report_path: str | Path,
     errors_path: str | Path,
     resume: bool = True,
+    retriever: Any | None = None,
 ) -> dict[str, Any]:
     """Run public inference with per-sample progress and resumable output."""
     output = Path(output_path)
@@ -134,7 +138,7 @@ def run_public_inference_resumable(
         item = _evaluation_item(raw_item)
         started = time.monotonic()
         try:
-            result = infer(item, cfg, asr, planner)
+            result = infer(item, cfg, asr, planner, retriever=retriever)
             if (
                 set(result) != {"id", "tool_calls", "state_hash"}
                 or result.get("id") != sample_id
@@ -196,9 +200,19 @@ def main() -> None:
     parser.add_argument("--stride", type=int, default=1,
                         help="Process every Nth sample after start-index (for sharding)")
     parser.add_argument("--device", default="cpu")
+    parser.add_argument("--asr-threads", type=int, default=4)
+    parser.add_argument("--asr-quantize", choices=("int8", "fp32"), default="int8")
+    parser.add_argument("--asr-decoding", choices=("greedy_search", "modified_beam_search"), default="greedy_search")
     parser.add_argument("--dtype", default="float32")
     parser.add_argument("--model-root", type=Path, default=None)
     parser.add_argument("--qwen-model-dir", type=Path, default=None)
+    parser.add_argument("--planner", choices=("qwen", "ollama"), default="qwen")
+    parser.add_argument("--ollama-model", default="qwen2.5:3b")
+    parser.add_argument("--state-first", action="store_true", help="Enable the state-first Ollama prompt")
+    parser.add_argument("--compact-tools", action="store_true", help="Use compact tool schemas")
+    parser.add_argument("--max-agent-turns", type=int, default=None)
+    parser.add_argument("--max-tool-calls", type=int, default=None)
+    parser.add_argument("--max-new-tokens", type=int, default=None)
     parser.add_argument("--gipformer-model-dir", type=Path, default=None)
     parser.add_argument(
         "--whisper-model-dir",
@@ -226,6 +240,7 @@ def main() -> None:
         "device": args.device,
         "dtype": args.dtype,
         "dataset_root": dataset_root,
+        "COMPACT_TOOL_PROMPT": args.compact_tools,
     }
     if qwen_dir is not None:
         config_overrides["model_qwen_dir"] = qwen_dir
@@ -233,6 +248,12 @@ def main() -> None:
         config_overrides["model_gipformer_dir"] = gipformer_dir
     if args.log_dir is not None:
         config_overrides["log_dir"] = args.log_dir
+    if args.max_agent_turns is not None:
+        config_overrides["MAX_AGENT_TURNS"] = args.max_agent_turns
+    if args.max_tool_calls is not None:
+        config_overrides["MAX_TOOL_CALLS"] = args.max_tool_calls
+    if args.max_new_tokens is not None:
+        config_overrides["MAX_NEW_TOKENS"] = args.max_new_tokens
     cfg = load_config(root, "public_test", **config_overrides)
     items = list(DatasetLoader().load("public_test", dataset_root))
     if args.start_index < 0:
@@ -245,14 +266,23 @@ def main() -> None:
         items = items[: args.limit]
     items = items[args.start_index :: args.stride]
 
-    gipformer_asr = GipformerASR(cfg.model_gipformer_dir, device=args.device)
+    gipformer_asr = GipformerASR(
+        cfg.model_gipformer_dir, device=args.device, num_threads=args.asr_threads,
+        quantize=args.asr_quantize, decoding_method=args.asr_decoding,
+    )
     whisper_asr = None
     if args.whisper_model_dir is not None:
         whisper_asr = WhisperLocalASR(args.whisper_model_dir, device=args.device, dtype=args.dtype)
     asr = HybridASR(gipformer_asr, whisper_asr)
-    planner = QwenPlanner(cfg.model_qwen_dir, cfg.QWEN_REVISION, device=args.device, dtype=args.dtype, seed=cfg.seed)
+    train_path = dataset_root / "train" / "train.jsonl"
+    retriever = ExampleRetriever(train_path) if train_path.is_file() else None
+    if args.planner == "ollama":
+        planner = OllamaPlanner(model=args.ollama_model, state_first=args.state_first)
+    else:
+        planner = QwenPlanner(cfg.model_qwen_dir, cfg.QWEN_REVISION, device=args.device, dtype=args.dtype, seed=cfg.seed)
     report = run_public_inference_resumable(
-        items, cfg, asr, planner, args.output, args.report, args.errors, resume=not args.no_resume
+        items, cfg, asr, planner, args.output, args.report, args.errors,
+        resume=not args.no_resume, retriever=retriever
     )
     print(json.dumps(report, ensure_ascii=False, indent=2))
 

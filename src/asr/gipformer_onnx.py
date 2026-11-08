@@ -220,7 +220,7 @@ class HistoryBuilder:
         current = self.last_transcript.casefold()
         return any(marker in current for marker in self._REFERENCE_MARKERS)
 
-    def build(self, item: dict, use_gold: bool = False) -> list[dict]:
+    def build(self, item: dict, use_gold: bool = False, *, current_transcript: str | None = None) -> list[dict]:
         """Build previous turns and transcribe the current user turn.
 
         User history with ``audio_text`` uses that text only in ``use_gold``
@@ -232,6 +232,9 @@ class HistoryBuilder:
 
         self.last_transcript = self._current_transcript(item, use_gold)
         needs_audio = self._history_needs_audio(item, use_gold)
+        if current_transcript is not None:
+            # Train ablation: preserve the same history selection as the audio run.
+            self.last_transcript = current_transcript
         turns: list[dict] = []
         for raw_turn in item.get("history", []) or []:
             if not isinstance(raw_turn, dict):

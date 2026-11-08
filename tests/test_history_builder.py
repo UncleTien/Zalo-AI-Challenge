@@ -68,3 +68,14 @@ def test_reference_transcribes_history_and_does_not_replay_tools() -> None:
     assert asr.calls == ["current.wav", "old.wav"]
     assert turns[0]["content"] == "transcript:old.wav"
     assert turns[1]["tool_calls"][0]["name"] == "calendar.create_event"
+
+
+def test_current_transcript_ablation_keeps_same_history() -> None:
+    item = {
+        "audio": "current.wav",
+        "history": [{"role": "user", "audio": "old.wav", "audio_text": "Gold history"}],
+    }
+    baseline = HistoryBuilder(FakeASR())
+    ablation = HistoryBuilder(FakeASR())
+    assert ablation.build(item, current_transcript="Bật đèn") == baseline.build(item)
+    assert ablation.last_transcript == "Bật đèn"
