@@ -1,0 +1,18 @@
+{
+  "split": "public_test",
+  "samples": 100,
+  "successful_samples": 100,
+  "error_samples": 0,
+  "missing_output_samples": 0,
+  "duplicate_input_ids": 0,
+  "total_elapsed_ms": 2056812.0000000054,
+  "latency_ms": {
+    "p50": 19297.000000005937,
+    "p95": 29016.00000000326,
+    "p99": 29031.000000002678,
+    "max": 29031.000000002678
+  },
+  "submission": "result\\astra_pilot_100\\predictions.jsonl",
+  "errors": "result\\astra_pilot_100\\errors.json",
+  "resumed": true
+}

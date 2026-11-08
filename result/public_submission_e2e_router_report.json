@@ -1,0 +1,18 @@
+{
+  "split": "public_test",
+  "samples": 634,
+  "successful_samples": 634,
+  "error_samples": 0,
+  "missing_output_samples": 0,
+  "duplicate_input_ids": 0,
+  "total_elapsed_ms": 12212234.000000004,
+  "latency_ms": {
+    "p50": 17906.499999997322,
+    "p95": 29015.999999995984,
+    "p99": 29031.000000002678,
+    "max": 29046.99999999866
+  },
+  "submission": "result\\public_submission_e2e_router.jsonl",
+  "errors": "result\\public_submission_e2e_router_errors.json",
+  "resumed": false
+}

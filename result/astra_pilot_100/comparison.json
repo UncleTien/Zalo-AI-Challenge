@@ -1,0 +1,29 @@
+{
+  "baseline": {
+    "estimated_score": 2.0,
+    "submission_without_reference": [],
+    "reference_without_submission": [],
+    "evaluated": 100,
+    "rejected_calls": 0,
+    "submitted_hash_mismatches": 0,
+    "wrong_final_state": 89,
+    "state_correct_with_match": 1,
+    "state_correct_no_match": 6,
+    "out_of_scope_extra_calls": 3,
+    "out_of_scope_correct": 1
+  },
+  "compact": {
+    "estimated_score": 2.0,
+    "submission_without_reference": [],
+    "reference_without_submission": [],
+    "evaluated": 100,
+    "rejected_calls": 0,
+    "submitted_hash_mismatches": 0,
+    "wrong_final_state": 91,
+    "state_correct_with_match": 1,
+    "state_correct_no_match": 4,
+    "out_of_scope_extra_calls": 3,
+    "out_of_scope_correct": 1
+  },
+  "delta": 0.0
+}
