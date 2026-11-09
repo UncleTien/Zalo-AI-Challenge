@@ -1,4 +1,6 @@
-# Dataset — không push lên repo (quá lớn, chỉ dùng local)
+# ============================================================
+# Dataset — không push, máy kia đã có riêng
+# ============================================================
 train+public_test/
 train+public_test.zip
 public_test/
@@ -6,10 +8,27 @@ public_test.zip
 astra_labels_v41_certified.json
 astra_labels_v41_certified.jsonl
 
-# Model weights — download riêng, không commit
-models/
+# ============================================================
+# Model weights — quá lớn cho GitHub, lấy theo hướng dẫn README
+# ============================================================
+# Qwen3.5-4B safetensors shards (mỗi shard ~2GB)
+models/Qwen3.5-4B/*.safetensors
 
+# PhoWhisper pytorch weights (922MB)
+models/PhoWhisper-small/pytorch_model.bin
+
+# Fine-tuned Gipformer (594MB) — lấy từ HuggingFace: phtien/gipformer-zca-lifemate
+# Các file nhỏ (config, tokenizer, infer.py) đã track qua artifacts/.gitignore riêng
+artifacts/gipformer-zca-lifemate/best.pt
+artifacts/gipformer-zca-lifemate/epoch-2.pt
+artifacts/gipformer-zca-lifemate/encoder.onnx
+
+# NOTE: models/gipformer1.5-68M-rnnt/ (base model, 79MB) ĐÃ được track trong git
+# Máy khác clone về sẽ có sẵn, không cần download thêm.
+
+# ============================================================
 # Python
+# ============================================================
 __pycache__/
 .pytest_cache/
 .hypothesis/
@@ -23,41 +42,53 @@ build/
 .eggs/
 *.egg
 
+# ============================================================
 # Virtual environments
+# ============================================================
 .venv/
 venv/
 env/
 .env
 
+# ============================================================
 # Jupyter
+# ============================================================
 .ipynb_checkpoints/
 
-# Output / submission
+# ============================================================
+# Output / submission (generated, không commit)
+# ============================================================
 result/
 submission.jsonl
 *.jsonl.out
+logs/
+run_logs/
 
+# ============================================================
 # macOS
+# ============================================================
 .DS_Store
 .AppleDouble
 .LSOverride
 
+# ============================================================
 # IDE
+# ============================================================
 .vscode/
 .idea/
 
+# ============================================================
 # Kiro IDE — spec files và config local
+# ============================================================
 .kiro/
 
-# Logs / runtime
-*.log
-run_logs/
-logs/
-
-# ToolEnv runtime state — never inspect, copy, or commit
+# ============================================================
+# ToolEnv runtime state — không đọc trực tiếp
+# ============================================================
 *_environment/
 
+# ============================================================
 # Internal project docs — keep local only
+# ============================================================
 Agent.md
-handoff.md
 worked.md

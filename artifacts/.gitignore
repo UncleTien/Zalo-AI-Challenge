@@ -1,2 +1,8 @@
+# Fine-tuned Gipformer checkpoint — quá lớn cho GitHub (262MB+)
+# Lấy từ HuggingFace: huggingface.co/phtien/gipformer-zca-lifemate
+/gipformer-zca-lifemate/best.pt
+/gipformer-zca-lifemate/epoch-2.pt
+/gipformer-zca-lifemate/encoder.onnx
+
+# Môi trường ảo
 /.venv/
-/gipformer-zca-lifemate/
