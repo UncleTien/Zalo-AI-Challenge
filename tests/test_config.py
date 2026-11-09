@@ -11,7 +11,7 @@ def test_load_config_defaults_and_derived_paths(tmp_path: Path) -> None:
 
     assert isinstance(config, Config)
     assert config.root == tmp_path.resolve()
-    assert config.model_gipformer_dir == config.root / "models" / "gipformer1.5-68M-rnnt"
+    assert config.model_gipformer_dir == config.root / "artifacts" / "gipformer-zca-lifemate"
     assert config.model_qwen_dir == config.root / "models" / "Qwen3.5-4B"
     assert config.result_dir == config.root / "result"
     assert config.log_dir == config.root / "logs"

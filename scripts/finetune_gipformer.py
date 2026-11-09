@@ -10,6 +10,12 @@ from pathlib import Path
 from evaluation.error_analysis import categorize_asr_errors
 
 
+def asr_text(text: str) -> str:
+    """Match the uppercase, punctuation-free Gipformer BPE vocabulary."""
+    text = unicodedata.normalize("NFC", text).upper()
+    return " ".join("".join(" " if unicodedata.category(c).startswith("P") else c for c in text).split())
+
+
 def main():
     parser = argparse.ArgumentParser()
     for name in ("icefall", "model-dir", "train", "valid", "output"):
@@ -38,14 +44,15 @@ def main():
     tokenizer = spm.SentencePieceProcessor(model_file=str(args.model_dir / "bpe.model"))
     table = k2.SymbolTable.from_file(str(args.model_dir / "tokens.txt"))
     params.update(blank_id=table["<blk>"], unk_id=table["<unk>"],
-                  vocab_size=tokenizer.get_piece_size(), context_size=2,
+                  vocab_size=sum(not symbol.startswith("#") for symbol in table.symbols), context_size=2,
                   use_transducer=True, use_ctc=False, use_attention_decoder=False)
     model = get_model(params)
     checkpoint = torch.load(args.model_dir / "model.pt", map_location="cpu", weights_only=False)
-    model.load_state_dict(checkpoint.get("model", checkpoint), strict=True)
+    incompatible = model.load_state_dict(checkpoint.get("model", checkpoint), strict=False)
+    print(f"checkpoint missing={len(incompatible.missing_keys)} unexpected={len(incompatible.unexpected_keys)}", flush=True)
     del checkpoint
     device = torch.device("cuda")
-    model.to(device).eval().requires_grad_(False)
+    model.to(device).requires_grad_(False)
     for module in (model.decoder, model.joiner, model.simple_am_proj, model.simple_lm_proj):
         module.requires_grad_(True)
     trainable = [parameter for parameter in model.parameters() if parameter.requires_grad]
@@ -81,7 +88,7 @@ def main():
             x, lengths = features(row)
             enc, enc_lengths = model.forward_encoder(x, lengths)
             ids = greedy_search_batch(model, enc, enc_lengths)[0]
-            metrics.append(categorize_asr_errors(tokenizer.decode(ids), row["text"]))
+            metrics.append(categorize_asr_errors(asr_text(tokenizer.decode(ids)), asr_text(row["text"])))
         return {key: sum(getattr(m, key) for m in metrics) / len(metrics) for key in ("wer", "cer")}
 
     args.output.mkdir(parents=True, exist_ok=True)
@@ -91,10 +98,13 @@ def main():
         print("baseline", evaluate(), flush=True)
     step = 0
     for epoch in range(1, args.epochs + 1):
+        model.train()
+        model.encoder.eval()
+        model.encoder_embed.eval()
         random.Random(2026 + epoch).shuffle(train)
         for row in train:
             x, lengths = features(row)
-            text = unicodedata.normalize("NFC", row["text"]).lower()
+            text = asr_text(row["text"])
             y = k2.RaggedTensor([tokenizer.encode(text)]).to(device)
             optimizer.zero_grad(set_to_none=True)
             simple, pruned, *_ = model(x, lengths, y)

@@ -109,7 +109,7 @@ def load_config(root: str | Path, split: str, **overrides: Any) -> Config:
     values: dict[str, Any] = {
         "root": config_root,
         "split": config_split,
-        "model_gipformer_dir": config_root / "models" / "gipformer1.5-68M-rnnt",
+        "model_gipformer_dir": config_root / "artifacts" / "gipformer-zca-lifemate",
         "model_qwen_dir": config_root / "models" / "Qwen3.5-4B",
         "result_dir": config_root / "result",
         "log_dir": config_root / "logs",
