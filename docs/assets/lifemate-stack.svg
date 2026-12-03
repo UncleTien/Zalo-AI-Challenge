@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="453" height="34" viewBox="0 0 453 34" role="img" aria-labelledby="title">
+  <title id="title">Technology stack: Python 3.11, Gipformer 1.5, ONNX, Qwen3.5-4B</title>
+  <g fill="#edecfa" stroke="#d2ceeb">
+    <rect x=".5" y=".5" width="110" height="33" rx="7"/>
+    <rect x="120.5" y=".5" width="120" height="33" rx="7"/>
+    <rect x="250.5" y=".5" width="64" height="33" rx="7"/>
+    <rect x="324.5" y=".5" width="128" height="33" rx="7"/>
+  </g>
+  <g fill="#2d3157" font-family="'Avenir Next', 'Segoe UI', sans-serif" font-size="15" font-weight="650" text-anchor="middle">
+    <text x="55" y="22">Python 3.11</text>
+    <text x="180" y="22">Gipformer 1.5</text>
+    <text x="283" y="22">ONNX</text>
+    <text x="389" y="22">Qwen3.5-4B</text>
+  </g>
+</svg>

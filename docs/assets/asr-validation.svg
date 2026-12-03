@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="406" viewBox="0 0 900 406" role="img" aria-labelledby="title description">
+  <title id="title">Gipformer word error rate on 146 LifeMate validation recordings</title>
+  <desc id="description">Lower is better. Greedy ONNX decoding produced 28.14 percent WER for pretrained INT8, 27.10 percent for fine-tuned INT8, and 25.84 percent for fine-tuned FP32.</desc>
+  <rect width="900" height="406" rx="22" fill="#f2f0fa"/>
+  <g font-family="'Avenir Next', 'Segoe UI', sans-serif" fill="#242749">
+    <text x="34" y="57" font-size="37" font-weight="700">Speech recognition accuracy</text>
+    <text x="36" y="89" font-size="20" fill="#4f5479">146 validation recordings · Greedy ONNX decoding</text>
+    <g stroke="#d1cde6">
+      <path d="M268 124v199m160-199v199m160-199v199m160-199v199"/>
+    </g>
+    <g text-anchor="start" font-size="22" font-weight="600">
+      <text x="36" y="165">Pretrained INT8</text>
+      <text x="36" y="232">Fine-tuned INT8</text>
+      <text x="36" y="299">Fine-tuned FP32</text>
+    </g>
+    <rect x="268" y="142" width="450.24" height="32" rx="4" fill="#777aaa"/>
+    <rect x="268" y="209" width="433.60" height="32" rx="4" fill="#5d60a0"/>
+    <rect x="268" y="276" width="413.44" height="32" rx="4" fill="#317866"/>
+    <g font-size="22" font-weight="700">
+      <text x="730" y="166">28.14%</text><text x="713" y="233">27.10%</text><text x="693" y="300">25.84%</text>
+    </g>
+    <g fill="#4f5479" font-size="17" text-anchor="middle">
+      <text x="268" y="347">0</text><text x="428" y="347">10</text><text x="588" y="347">20</text><text x="748" y="347">30</text>
+    </g>
+    <text x="36" y="378" font-size="18" fill="#4f5479">Word error rate (%) · Lower is better</text>
+  </g>
+</svg>
