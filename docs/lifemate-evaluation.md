@@ -4,7 +4,7 @@
 
 The internal scorer replays calls in order and checks the resulting state. Tool-call F1 is computed from one-to-one matches where the scoring protocol permits it. Parameters marked fuzzy use token F1 greater than 0.6 and the implementation uses whitespace tokens. The logger and state hash come from the challenge environment. [`evaluation/scorer.py`](../evaluation/scorer.py) implements the local checks.
 
-The saved submission validation summary reports 634 expected and 634 emitted rows, zero duplicate, missing or unexpected IDs, and zero parse or schema errors. This establishes format and coverage for the archived API submission. External task correctness requires the challenge evaluator. [`scripts/validate_submission.py`](../scripts/validate_submission.py) reproduces the format check with authorized files.
+[`scripts/validate_submission.py`](../scripts/validate_submission.py) checks the output schema and ID coverage for a run with authorized files.
 
 ## Speech recognition
 

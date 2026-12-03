@@ -42,7 +42,7 @@ The ASR adaptation used 1,399 training examples and 146 held-out examples from t
 | Fine-tuned INT8 | 27.10% | 15.25% |
 | Fine-tuned FP32 | **25.84%** | **14.34%** |
 
-**End-to-end checks.** The archived API submission passed JSONL schema and ID coverage validation for all 634 rows. State-replay diagnostics compare the final state and tool calls. [Evaluation protocols and evidence](docs/lifemate-evaluation.md)
+[Evaluation protocols and evidence](docs/lifemate-evaluation.md)
 
 ## Quick start
 
