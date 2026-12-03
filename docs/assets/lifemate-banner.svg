@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+  <title id="title">LifeMate</title>
+  <desc id="desc">Zalo AI Challenge 2026 Topic 1. A waveform flows into a sequence of connected actions.</desc>
+  <defs>
+    <linearGradient id="field" x2="1" y2="1"><stop stop-color="#132734"/><stop offset="1" stop-color="#1b4248"/></linearGradient>
+    <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M0 30V0H30" fill="none" stroke="#c8f8ed" stroke-opacity=".08"/></pattern>
+  </defs>
+  <rect width="1200" height="320" rx="24" fill="url(#field)"/>
+  <rect x="590" y="24" width="582" height="272" rx="17" fill="url(#grid)"/>
+  <text x="62" y="76" fill="#a8ddd4" font-family="sans-serif" font-size="16" letter-spacing="3">ZALO AI CHALLENGE 2026  /  TOPIC 1</text>
+  <text x="58" y="181" fill="#f5fffa" font-family="sans-serif" font-size="88" font-weight="700" letter-spacing="-4">LifeMate</text>
+  <text x="62" y="241" fill="#c1ddd9" font-family="sans-serif" font-size="25">A Vietnamese voice-to-action agent</text>
+  <path d="M615 160h25l10-14 14 32 15-54 17 72 16-44 12 8h15 28" fill="none" stroke="#62e2c5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="none" stroke="#a9e1d7" stroke-width="2"><path d="M864 160h64m85 0h64"/><path d="m917 153 8 7-8 7m149-14 8 7-8 7"/></g>
+  <g fill="#16343b" stroke="#62e2c5" stroke-width="2"><rect x="766" y="126" width="98" height="68" rx="14"/><rect x="928" y="126" width="85" height="68" rx="14"/><rect x="1077" y="126" width="72" height="68" rx="14"/></g>
+  <g fill="#def6f1" font-family="sans-serif" font-size="16" text-anchor="middle"><text x="815" y="166">Speech</text><text x="970" y="166">Plan</text><text x="1113" y="166">Act</text></g>
+</svg>
