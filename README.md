@@ -37,33 +37,15 @@ LifeMate separates speech recognition, planning, and stateful execution. It cont
 
 ## System architecture
 
-```mermaid
-flowchart LR
-    Audio["Vietnamese voice request"] --> ASR["Gipformer 1.5 ONNX"]
-    ASR --> Context["Context builder"]
-    Sample["History, time and installed tools"] --> Context
-    Context --> Agent["Agent loop"]
-    Agent <--> Planner["Local Qwen or OpenAI planner"]
-    Agent --> Guard["Schema and ToolEnv validation"]
-    Guard --> Env["Challenge ToolEnv"]
-    Env -->|Observation| Agent
-    Env --> Result["JSONL: ID, call log and state hash"]
-```
+![System architecture. Audio passes through Gipformer into the agent loop. The loop uses a local or API planner, validates actions and passes them to ToolEnv.](docs/assets/system-architecture.svg)
+
+[Mermaid source](docs/diagrams/system-architecture.mmd)
 
 ## End-to-end workflow
 
-```mermaid
-flowchart TD
-    Load["Load the sample and initialize ToolEnv"] --> Transcribe["Transcribe the current user audio"]
-    Transcribe --> Plan["Generate the next action with current context"]
-    Plan --> Choice{"Call a tool?"}
-    Choice -->|Yes| Validate["Validate tool name and arguments"]
-    Validate --> Observe["Return the execution result or validation feedback"]
-    Observe -->|Budget remains| Plan
-    Observe -->|Budget exhausted| Emit["Read the ToolEnv log and state hash"]
-    Choice -->|Finish| Emit
-    Emit --> Check["Write and validate submission JSONL"]
-```
+![End-to-end workflow. The runner loads a request, transcribes it, plans and validates calls, then writes and checks the submission.](docs/assets/end-to-end-workflow.svg)
+
+[Mermaid source](docs/diagrams/end-to-end-workflow.mmd)
 
 ## AI pipeline and technology
 

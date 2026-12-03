@@ -1,0 +1,10 @@
+flowchart TD
+    Load["Load the sample and initialize ToolEnv"] --> Transcribe["Transcribe the current user audio"]
+    Transcribe --> Plan["Generate the next action with current context"]
+    Plan --> Choice{"Call a tool?"}
+    Choice -->|Yes| Validate["Validate tool name and arguments"]
+    Validate --> Observe["Return the execution result or validation feedback"]
+    Observe -->|Budget remains| Plan
+    Observe -->|Budget exhausted| Emit["Read the ToolEnv log and state hash"]
+    Choice -->|Finish| Emit
+    Emit --> Check["Write and validate submission JSONL"]

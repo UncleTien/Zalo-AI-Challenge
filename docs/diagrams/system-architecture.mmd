@@ -1,0 +1,10 @@
+flowchart TB
+    Audio["Vietnamese voice request"] --> ASR["Gipformer 1.5 ONNX"]
+    ASR --> Context["Context builder"]
+    Sample["History, time and installed tools"] --> Context
+    Context --> Agent["Agent loop"]
+    Agent <--> Planner["Local Qwen or OpenAI planner"]
+    Agent --> Guard["Schema and ToolEnv validation"]
+    Guard --> Env["Challenge ToolEnv"]
+    Env -->|Observation| Agent
+    Env --> Result["JSONL: ID, call log and state hash"]
