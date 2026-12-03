@@ -37,13 +37,13 @@ LifeMate separates speech recognition, planning, and stateful execution. It cont
 
 ## System architecture
 
-![System architecture. Audio passes through Gipformer into the agent loop. The loop uses a local or API planner, validates actions and passes them to ToolEnv.](docs/assets/system-architecture.svg)
+<img src="docs/assets/system-architecture.svg" width="520" alt="System architecture. Audio passes through Gipformer into the agent loop. The loop uses a local or API planner, validates actions and passes them to ToolEnv.">
 
 [Mermaid source](docs/diagrams/system-architecture.mmd)
 
 ## End-to-end workflow
 
-![End-to-end workflow. The runner loads a request, transcribes it, plans and validates calls, then writes and checks the submission.](docs/assets/end-to-end-workflow.svg)
+<img src="docs/assets/end-to-end-workflow.svg" width="440" alt="End-to-end workflow. The runner loads a request, transcribes it, plans and validates calls, then writes and checks the submission.">
 
 [Mermaid source](docs/diagrams/end-to-end-workflow.mmd)
 
